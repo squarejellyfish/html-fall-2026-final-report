@@ -406,8 +406,8 @@ threshold changes this term from \(- 0.8m_{T}\) to \(+ 0.8m_{T}\). The middle 40
 the top and bottom five keep their predictions.
 
 \textbf{Validation.} We evaluated the ensemble over 1,065 trading days from January 3, 2022 to May 29, 2026, grouped into
-18 quarterly folds. We average the daily scores across all trading days. Folds \(> 0\) counts quarters with a positive
-mean daily score.
+18 quarterly folds. For validation, we fit one ensemble per quarter and keep its weights fixed within the quarter. We
+average the daily scores across all trading days. Folds \(> 0\) counts quarters with a positive mean daily score.
 
 \textbf{Results.} The table reports the mean daily score ± standard error for validation and Phase 1, and the cumulative
 score for Phase 2. Accuracy appears in parentheses and counts flat returns as down. We refit monthly in both competition
