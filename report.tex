@@ -383,12 +383,12 @@ final score \(f_{i,T}\). This shifts the cutoff for a positive score without cha
 \textbf{The 45/5 rule.} Let \(\sigma_{T}\) be the sample standard deviation of \(m\) over the previous 20 trading days.
 We measure selling pressure over the previous 10 trading days in units of volatility.
 \[
-  P_T = -\frac{\sum_{k=1}^{10} m_{T-k}}{\sigma_T}.
+  P_T = -\frac{\sum_{k=1}^{10} m_{T-k}}{\sigma_T \sqrt{10}}.
 \]
 
 Below \(1.5\%\) volatility, the sign of each score determines our prediction. At or above that threshold, we expect a
-rebound \cite{daniel2016momentum} only when the sum of the past 10 daily returns is at or below \(- \sigma_{T}\), which
-gives \(P_{T} \geq 1\). We break score ties by ascending stock ID.
+rebound \cite{daniel2016momentum} only when the sum of the past 10 daily returns is at or below
+\(- \sigma_{T}\sqrt{10}\), which gives \(P_{T} \geq 1\). We break score ties by ascending stock ID.
 
 \begin{center}
   \small
@@ -405,29 +405,27 @@ With \(K\) stocks predicted up, the market component of the daily score is \((2K
 threshold changes this term from \(- 0.8m_{T}\) to \(+ 0.8m_{T}\). The middle 40 stocks switch from down to up, while
 the top and bottom five keep their predictions.
 
-\textbf{Results.} We refit the models monthly in both phases using the updated data.csv. Section 2.2 uses a frozen model
-in Phase 1 and daily retraining in Phase 2. Accuracy counts flat returns as down, consistent with label\_y. The final
-score is the daily mean in Phase 1 and the sum of daily scores in Phase 2.
+\textbf{Validation.} We evaluated the ensemble over 1,065 trading days from January 3, 2022 to May 29, 2026, grouped into
+18 quarterly folds. We average the daily scores across all trading days. Folds \(> 0\) counts quarters with a positive
+mean daily score.
+
+\textbf{Results.} The table reports the mean daily score ± standard error for validation and Phase 1, and the cumulative
+score for Phase 2. Accuracy appears in parentheses and counts flat returns as down. We refit monthly in both competition
+phases, whereas Section 2.2 freezes the Phase 1 model and refits daily in Phase 2.
 
 \begin{center}
-  \small
-  \begin{tabular}{|l|r|r|}
+  \footnotesize
+  \begin{tabular}{|l|l|l|l|l|}
     \hline
-    \textbf{Metric} & \textbf{Phase 1} & \textbf{Phase 2} \\ \hline
-    Trading days & 84 & 29 \\ \hline
-    Total predictions & 4,200 & 1,450 \\ \hline
-    Actual up / down / flat & 1,981 / 2,025 / 194 & 554 / 817 / 79 \\ \hline
-    Predicted up / down & 2,148 / 2,052 & 505 / 945 \\ \hline
-    \textbf{Accuracy (label\_y)} & \textbf{55.12\%} & \textbf{58.55\%} \\ \hline
-    Average daily score & $+24.28$ bp & $+80.89$ bp \\ \hline
-    Daily standard deviation & 64.00 bp & 143.31 bp \\ \hline
-    \textbf{Final backtest score} & {\boldmath\textbf{$+24.28$ bp}} & {\boldmath\textbf{$+2{,}345.87$ bp}} \\ \hline
+    \textbf{Configuration} & \textbf{Validation, 18 folds (1065 days)} & \textbf{Folds $>$ 0} & \textbf{Phase 1 (84 days)} & \textbf{Phase 2 (29 days), sum} \\ \hline
+    \begin{tabular}{@{}l@{}}Volatility stack \\ + 45/5 rule\end{tabular} & $0.00092 \pm 0.00012$ (52.1\%) & 18/18 & $0.00243 \pm 0.00070$ (55.1\%) & 0.2346 (58.6\%) \\ \hline
   \end{tabular}
 \end{center}
 
-Accuracy rose by 3.43 percentage points in Phase 2. The mean daily score more than tripled, while the daily standard
-deviation more than doubled. We chose the 45/5 rule after reviewing the first 20 days of Phase 2, so we treat the full
-Phase 2 result as exploratory.
+The ensemble scored positively in all 18 quarters. The mean daily score ranged from \(+2.16\) bp in 2024 Q4 to
+\(+22.55\) bp in 2026 Q1, with an overall validation mean of \(+9.21\) bp. The daily mean rose to \(+24.28\) bp in
+Phase 1 and \(+80.89\) bp in Phase 2. The Phase 2 estimate was less precise (SE 26.61 bp), and we used its first 20 days
+to choose the 45/5 rule. We therefore treat the Phase 2 result as exploratory.
 
 \subsection{LSTM on raw daily sequences}
 \label{sec:lstm}
