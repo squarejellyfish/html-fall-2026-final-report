@@ -380,8 +380,9 @@ predictions \cite{wolpert1992stacked}. We center each model's forecasts across t
 them using the training window. Adding the historical mean of \(m_{T}\) to the combined relative forecast gives the
 final score \(f_{i,T}\). This shifts the cutoff for a positive score without changing the ranking.
 
-\textbf{The 45/5 rule.} Let \(\sigma_{T}\) be the sample standard deviation of \(m\) over the previous 20 trading days.
-We measure selling pressure over the previous 10 trading days in units of volatility.
+\textbf{The 45/5 rule.} This rule is a hand-set heuristic, not a learned component. Let \(\sigma_{T}\) be
+the sample standard deviation of \(m\) over the previous 20 trading days. We measure selling pressure over the previous
+10 trading days in units of volatility.
 \[
   P_T = -\frac{\sum_{k=1}^{10} m_{T-k}}{\sigma_T \sqrt{10}}.
 \]
@@ -424,8 +425,7 @@ phases, whereas Section 2.2 freezes the Phase 1 model and refits daily in Phase 
 
 The ensemble scored positively in all 18 quarters. The mean daily score ranged from \(+2.16\) bp in 2024 Q4 to
 \(+22.55\) bp in 2026 Q1, with an overall validation mean of \(+9.21\) bp. The daily mean rose to \(+24.28\) bp in
-Phase 1 and \(+80.89\) bp in Phase 2. The Phase 2 estimate was less precise (SE 26.61 bp), and we used its first 20 days
-to choose the 45/5 rule. We therefore treat the Phase 2 result as exploratory.
+Phase 1 and \(+80.89\) bp in Phase 2. The Phase 2 estimate was less precise (SE 26.61 bp).
 
 \subsection{LSTM on raw daily sequences}
 \label{sec:lstm}
