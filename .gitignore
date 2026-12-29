@@ -1,1 +1,15 @@
 *.docx
+
+# LaTeX build output
+*.aux
+*.bbl
+*.blg
+*.fdb_latexmk
+*.fls
+*.log
+*.out
+*.synctex.gz
+*.xdv
+report.pdf
+# written by report.tex (filecontents)
+report.bib
