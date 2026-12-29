@@ -1,0 +1,61 @@
+% Section 3.4 (Approach 4). Same layout and notation as Sections 3.1-3.3 of "Final Project Report.docx".
+% Preamble needs: \usepackage{amsmath,amssymb}. Bibliography entries: lstm.bib.
+% Every number comes from: uv run python scripts/lstm_shared.py  (-> runs/shared_lstm_*)
+\subsection{LSTM on raw daily sequences}
+\label{sec:lstm}
+
+This approach gives a recurrent network the last 40 trading days of each stock and lets it learn the temporal pattern
+itself. The overnight information that is public before the open is added after the recurrent encoder. Unlike the two-head
+model in Section 3.1, the network has a single output, so market timing and stock selection are learned together.
+
+\textbf{Inputs.} For each stock $i$ the model reads a 40-day window ($T-40, \dots, T-1$) of 17 channels. Fourteen describe
+the stock: open-to-close and close-to-close returns, overnight gap, high--low range divided by the close, log of volume over
+its 20-day mean, net buying of foreign investors, trusts and dealers divided by volume, change in foreign holding, RSI,
+MACD and ATR divided by the close, position in the Bollinger band, and close relative to its moving average. The other three
+are the average open-to-close and close-to-close returns of the 100 stocks and the stock's open-to-close return minus that
+average. Each day also has a vector $\mathbf{g}_T$ of 10 date-level features: the overnight returns of the S\&P 500, Nasdaq,
+SOX and TSMC ADR, the VIX level and change, the TX night-session return, and, lagged one day, the TAIEX and KOSPI returns
+and the change in TX open interest. Blank TAIEX, KOSPI and open-interest values take the last known level before the lag is
+applied. A 4-dimensional embedding $\mathbf{e}_i$ of the stock ID lets the shared model adjust to each stock. All features
+are standardized with training-period statistics only and clipped to $[-5, 5]$, and missing values are then set to 0, the
+training mean. The first 40 days of 2020 serve only as input history.
+
+\textbf{Architecture.} We use an LSTM \cite{hochreiter1997lstm}, which has been applied to daily stock direction before
+\cite{fischer2018lstm}. Its gates decide how much of each past day to keep, so no fixed lags have to be chosen. All stocks
+share the same weights, so the model learns from 100 stocks at once. The last hidden state $\mathbf{h}_{i,T}$ is joined with
+the date-level features and the embedding, and an MLP maps them to one logit:
+\[
+  z_{i,T} = \mathrm{MLP}\big([\mathbf{h}_{i,T};\, \mathbf{g}_T;\, \mathbf{e}_i]\big).
+\]
+The model has 16,913 parameters. The settings below are identical for all 48 splits (18 validation folds, Phase 1 and 29
+Phase 2 days).
+
+\begin{center}
+  \small
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{|l|l|}
+    \hline
+    \textbf{Component} & \textbf{Hyperparameters} \\ \hline
+    LSTM encoder & 2 layers, 32 units, dropout 0.2, 40-day window \\ \hline
+    MLP head & 46--32--1, ReLU, dropout 0.2 \\ \hline
+    Optimizer & AdamW, learning rate $10^{-3}$, weight decay $10^{-3}$, batch size 1024 \\ \hline
+    Stopping & 20 epochs, best ES epoch kept \\ \hline
+    Ensemble & 5 random seeds (0--4), logits averaged \\ \hline
+  \end{tabular}
+\end{center}
+
+\textbf{Training.} The competition score weights each call by the size of the move, so we weight the cross-entropy in the
+same way:
+\[
+  \mathcal{L} = \frac{1}{N} \sum_{(i,T)} |\tilde{r}_{i,T}| \, \mathrm{BCE}\big(z_{i,T},\, y_{i,T}\big), \qquad
+  \tilde{r}_{i,T} = \mathrm{clip}(r_{i,T}, -0.05, 0.05).
+\]
+Clipping keeps a few extreme moves from dominating the loss. The model is implemented in PyTorch 2.15 (Python 3.12) \cite{paszke2019pytorch} and
+trained with AdamW \cite{loshchilov2019adamw}. After each epoch we measure the competition score on the ES window, and we
+keep the weights of the best epoch. Both training and the ES score use all 100 stocks, while evaluation uses only the 50
+scored ones. We average the logits of the 5 seeds and predict $\hat{y}_{i,T} = \mathbf{1}[\bar{z}_{i,T} > 0]$. Training all 5
+seeds takes about 24 seconds per split on one RTX 5070 Ti. The encoder (LSTM or TCN) and the loss (weighted cross-entropy or
+$-\tanh(z)\,r$) were chosen in an earlier backtest from 2023 to mid-November 2026 and were not re-tuned on the shared splits.
+That backtest overlaps our evaluation periods, so the scores below may be slightly optimistic.
+
+\input{lstm_results}

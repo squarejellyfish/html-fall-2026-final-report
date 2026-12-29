@@ -1,0 +1,32 @@
+% Results and discussion of Section 3.4, \input by lstm.tex.
+% Source: runs/shared_lstm_summary.json, runs/shared_lstm_preds.parquet
+\textbf{Results.} Each cell gives the mean daily score $\pm$ standard error, then accuracy, and the Phase 2 column gives the
+sum of the 29 daily scores instead. ``Always down'' predicts 0 for every stock and serves as a baseline.
+
+\begin{center}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.2}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{|l|l|l|l|l|}
+    \hline
+    \textbf{Configuration} & \textbf{Validation (1065 days)} & \textbf{Folds $>$ 0} & \textbf{Phase 1 (84 days)} &
+      \textbf{Phase 2 (29 days), sum} \\ \hline
+    LSTM & $+0.00110 \pm 0.00018$, 52.1\% & 18/18 & $+0.00030 \pm 0.00094$, 48.3\% & $+0.0525$, 49.2\% \\ \hline
+    Always down & $+0.00039 \pm 0.00022$, 55.1\% & 12/18 & $-0.00020 \pm 0.00126$, 52.8\% & $+0.1874$, 61.8\% \\ \hline
+  \end{tabular}
+\end{center}
+
+On validation the LSTM is positive in all 18 folds. It beats the baseline in 15 of them, by $0.00071 \pm 0.00028$ per day on
+average. Its Phase 1 and Phase 2 scores are positive but within one standard error of zero, and in Phase 2 the baseline
+scored higher. The baseline has the higher accuracy in all three periods, yet the LSTM scores higher in two of them, because
+the score weights each call by the size of the move.
+
+\textbf{Discussion.} To see where the score comes from, we split each daily score into a market-timing part, the average
+call times the average return of the day, and a stock-selection part, the remainder. On validation, stock selection
+contributes $+0.00074$ of the $+0.00110$ per day. In Phase 2 it contributes $+0.0509$ of the $+0.0525$, but market timing
+causes most of the daily variation, with a standard deviation of 0.0156 against 0.0057 for stock selection. On 59\% of the
+Phase 2 days at least 90\% of the stocks received the same prediction, compared with 24\% on validation.
+
+The model needs little feature engineering, shares its parameters across stocks and trains quickly. Its weaknesses are that
+the reasons behind a prediction are hard to read from the hidden state, that the best epoch varies widely between seeds (1
+to 20), which makes averaging over seeds advisable, and that its market-wide calls make the daily scores volatile.

@@ -1,0 +1,554 @@
+% Merged from "Final Project Report.docx" + lstm.tex / lstm_results.tex. Compile: latexmk -xelatex report.tex
+\begin{filecontents*}[overwrite]{report.bib}
+@article{vandenoord2016wavenet,
+  title     = {{WaveNet}: A Generative Model for Raw Audio},
+  author    = {van den Oord, Aaron and Dieleman, Sander and Zen, Heiga and Simonyan, Karen and Vinyals, Oriol and Graves, Alex and Kalchbrenner, Nal and Senior, Andrew and Kavukcuoglu, Koray},
+  journal   = {arXiv preprint arXiv:1609.03499},
+  year      = {2016}
+}
+@article{bai2018tcn,
+  title     = {An Empirical Evaluation of Generic Convolutional and Recurrent Networks for Sequence Modeling},
+  author    = {Bai, Shaojie and Kolter, J. Zico and Koltun, Vladlen},
+  journal   = {arXiv preprint arXiv:1803.01271},
+  year      = {2018}
+}
+@inproceedings{loshchilov2019adamw,
+  title     = {Decoupled Weight Decay Regularization},
+  author    = {Loshchilov, Ilya and Hutter, Frank},
+  booktitle = {International Conference on Learning Representations (ICLR)},
+  year      = {2019}
+}
+@article{lim2019momentum,
+  title     = {Enhancing Time Series Momentum Strategies Using Deep Neural Networks},
+  author    = {Lim, Bryan and Zohren, Stefan and Roberts, Stephen},
+  journal   = {The Journal of Financial Data Science},
+  volume    = {1},
+  year      = {2019},
+  doi       = {10.3905/jfds.2019.1.015}
+}
+@inproceedings{paszke2019pytorch,
+  title     = {{PyTorch}: An Imperative Style, High-Performance Deep Learning Library},
+  author    = {Paszke, Adam and Gross, Sam and Massa, Francisco and Lerer, Adam and Bradbury, James and Chanan, Gregory and Killeen, Trevor and Lin, Zeming and Gimelshein, Natalia and Antiga, Luca and Desmaison, Alban and Kopf, Andreas and Yang, Edward and DeVito, Zachary and Raison, Martin and Tejani, Alykhan and Chilamkurthy, Sasank and Steiner, Benoit and Fang, Lu and Bai, Junjie and Chintala, Soumith},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {32},
+  year      = {2019}
+}
+@article{hoerl1970ridge,
+  title     = {Ridge Regression: Biased Estimation for Nonorthogonal Problems},
+  author    = {Hoerl, Arthur E. and Kennard, Robert W.},
+  journal   = {Technometrics},
+  volume    = {12},
+  number    = {1},
+  pages     = {55--67},
+  year      = {1970},
+  doi       = {10.1080/00401706.1970.10488634}
+}
+@inproceedings{prokhorenkova2018catboost,
+  title     = {{CatBoost}: Unbiased Boosting with Categorical Features},
+  author    = {Prokhorenkova, Liudmila and Gusev, Gleb and Vorobev, Aleksandr and Dorogush, Anna Veronika and Gulin, Andrey},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {31},
+  year      = {2018}
+}
+@article{hochreiter1997lstm,
+  title     = {Long Short-Term Memory},
+  author    = {Hochreiter, Sepp and Schmidhuber, J{\"u}rgen},
+  journal   = {Neural Computation},
+  volume    = {9},
+  number    = {8},
+  pages     = {1735--1780},
+  year      = {1997}
+}
+@article{fischer2018lstm,
+  title     = {Deep learning with long short-term memory networks for financial market predictions},
+  author    = {Fischer, Thomas and Krauss, Christopher},
+  journal   = {European Journal of Operational Research},
+  volume    = {270},
+  number    = {2},
+  pages     = {654--669},
+  year      = {2018}
+}
+@article{wolpert1992stacked,
+  title     = {Stacked generalization},
+  author    = {Wolpert, David H.},
+  journal   = {Neural Networks},
+  volume    = {5},
+  number    = {2},
+  pages     = {241--259},
+  year      = {1992}
+}
+@article{daniel2016momentum,
+  title     = {Momentum crashes},
+  author    = {Daniel, Kent and Moskowitz, Tobias J.},
+  journal   = {Journal of Financial Economics},
+  volume    = {122},
+  number    = {2},
+  pages     = {221--247},
+  year      = {2016}
+}
+\end{filecontents*}
+\documentclass[10pt]{article}
+\usepackage[a4paper,margin=2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{xeCJK}
+\setCJKmainfont{Noto Serif CJK TC}
+\usepackage[hidelinks]{hyperref}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt plus 1pt}
+\setlength{\tabcolsep}{4pt}
+\renewcommand{\arraystretch}{1.15}
+
+\begin{document}
+
+\begin{center}
+  \textbf{\large Team: 台股戰士久留美}
+\end{center}
+
+\section{Introduction}
+
+\section{Data and Experimental Setup}
+
+All approaches in Section 3 share one data table and one evaluation protocol. Both follow one rule: a prediction for day
+\(T\) may use only information that is public before the 09:00 open on \(T\).
+
+\subsection{Data}
+
+We use the course data of 100 Taiwan stocks from 2020-01-02 to 2026-12-24. Fifty of them are scored, and the other 50
+may serve as extra training data. The target of stock \(i\) on day \(T\) is the open-to-close return
+\(r_{i,T} = (\text{close}_{i,T} - \text{open}_{i,T}) / \text{open}_{i,T}\), with label
+\(y_{i,T} = \mathbf{1}[r_{i,T} > 0]\).
+
+We clean the data without inventing information. The original release and the later daily updates are merged, with a
+later file overriding an earlier one on duplicate rows, and prices are continuous across the seam. Placeholder rows with
+\(-1\) in every field (days without Taiwan trading, e.g.~2026-10-23) are removed, and missing investor flows (2 rows of
+one non-scored stock) are set to 0. Missing stock-days are left missing rather than interpolated, because interpolation
+would use prices from after the gap. This affects 26 dates on which one scored stock has no record. All Phase 1 and
+Phase 2 dates are complete.
+
+The open-to-close return of day \(T\) starts at 09:00, so the most recent public information is what happened overnight.
+We therefore add two public sources. From Yahoo Finance we take daily closes of the S\&P 500, the Nasdaq Composite, the
+VIX, the PHLX Semiconductor index (\^{}SOX) and the TSMC ADR (TSM). They replace the course S\&P 500, Nasdaq and VIX,
+because since 2026-10-01 the course VIX differs from the published index on 70.7\% of rows, while the S\&P 500 and
+Nasdaq match. From TAIFEX we take the TX futures night session, which trades from 15:00 on the previous trading day to
+05:00 on \(T\), and use its return relative to the previous day-session close, its high--low range and its volume.
+
+Every column is aligned by the time it becomes public, which removes look-ahead leakage at the data level. The US closes
+and the night session dated \(T\) end before 09:00 on \(T\), so they enter the prediction for \(T\) directly. All other
+values, including the open price of \(T\) and the same-day TAIEX, KOSPI and open interest, enter only up to \(T-1\),
+since none of them is known when predictions are due. The US row for \(T\) is the last US session before \(T\). US
+returns are taken between consecutive Taiwan trading dates, so they are 0 after a US holiday and add up over US sessions
+held while Taiwan is closed. The final table has one row per (date, stock), with 169,546 rows and 42 columns, and each
+approach builds its own features from it (Section 3).
+
+\subsection{Evaluation protocol}
+
+The competition score rewards a correct call in proportion to the size of the move. Let \(\mathcal{U}_T\) be the scored
+stocks with a record on day \(T\). The daily score is
+\[S_T = \frac{1}{|\mathcal{U}_T|} \sum_{i \in \mathcal{U}_T} (2\hat{y}_{i,T} - 1)\, r_{i,T}.\]
+
+Accuracy is therefore not the target, since a model that is right on the large moves can score well at 51\% accuracy. We
+report the mean of \(S_T\) over \(n\) days with its standard error \(\mathrm{sd}(S_T)/\sqrt{n}\). Every approach is
+evaluated on the same three periods:
+
+\begin{center}
+  \small
+  \begin{tabular}{|l|l|l|}
+    \hline
+    \textbf{Evaluation} & \textbf{Days} & \textbf{Training scheme} \\ \hline
+    Validation & 18 quarterly folds, 2022-01-03 $\to$ 2026-05-29 (1065 days) & one model per fold \\ \hline
+    Phase 1 & 2026-06-01 $\to$ 2026-09-30 (84 days) & one model, frozen \\ \hline
+    Phase 2 & 29 competition days, 2026-11-16 $\to$ 2026-12-24 & retrained every day \\ \hline
+  \end{tabular}
+\end{center}
+
+All splits are chronological, because a random split would let a model train on days that come after the days it is
+tested on. In each split the training set starts on 2020-01-02, and the 3 months before the evaluation period are held
+out as an early-stopping (ES) window. Training, ES and evaluation days never overlap, and the 5 trading days between
+training and ES are dropped. This embargo weakens the dependence between the last training samples and the first ES
+samples, whose rolling-window features largely overlap. ES only decides when to stop training and is never used to
+report a score, so the evaluation days stay unseen during every modelling choice. Validation fold \(q\) evaluates
+calendar quarter \(q\) (2022Q1 to 2026Q2), with a further 5-day gap between ES and evaluation. For example, fold 2022Q1
+trains on data up to 2021-09-24, uses 2021-10-04 to 12-23 for ES and evaluates 2022-01-03 to 03-31. This walk-forward
+design repeats the real task, training on the past and predicting the next quarter, 18 times.
+
+Phase 1 and Phase 2 reproduce the two competition stages. The Phase 1 model trains on data up to 2026-02-10, uses
+2026-03-02 to 05-29 for ES and is then frozen for all 84 test days, which shows how a model ages without new data. In
+Phase 2 a new model is trained for every target day \(T\), with ES on the 3 months ending at \(T-1\) (for \(T\) =
+2026-11-16, training runs up to 2026-08-07 and ES covers 2026-08-17 to 11-13). Each Phase 2 model thus uses exactly the
+data that existed on the morning of \(T\) and follows recent market conditions. No approach refits on training plus ES
+data, so each split yields exactly one model. Phase 1 and Phase 2 results are only reported and are never used to change
+a model. Tuning on them would turn the test periods into validation data and bias the reported scores upward.
+
+The window lengths follow from how noisy the score is. Over the 1065 validation days the daily score has a standard
+deviation of about 0.0072, while a useful model gains only about 0.001 per day. The standard error of a mean daily score
+is therefore about 0.0016 over one month, 0.0013 over the 29 days of Phase 2, 0.0009 over three months, 0.0008 over the
+84 days of Phase 1 and 0.0002 over all validation days. With a one-month ES window the noise would exceed the effect
+that early stopping has to detect, so the stopping epoch would be close to random. Three months is the shortest window
+where the two are of similar size. The same noise is why validation uses 18 folds. With standard errors of 0.0008 and
+0.0013, Phase 1 and Phase 2 alone cannot separate approaches whose gains differ by less than 0.001 per day. The error
+shrinks only with the number of evaluated days, so the folds cover every quarter from 2022Q1 to 2026Q2, 1065 days with a
+standard error of about 0.0002. Quarterly rather than yearly folds retrain the model every quarter, so no evaluated day
+is predicted by a model trained more than about six months earlier. The 18 per-fold scores also show how stable each
+approach is across market regimes, such as the 2022 decline and 2023--2026.
+
+\section{Approaches}
+
+\subsection{Two-head temporal CNN}
+
+The daily score mixes two decisions with very different risk. The market-timing part is one up/down call that applies to
+all 50 stocks, so its errors are perfectly correlated across stocks and do not diversify. The stock-selection part
+decides which stocks beat that day's average, and its errors partly cancel across the 50 stocks. The model estimates the
+two parts with separate output heads on a shared encoder, which makes it possible to control how much weight the riskier
+market call receives.
+
+\textbf{Inputs.} For each stock the model reads a 40-day window (\(T-40, \dots, T-1\)) of 15 channels: 11 stock channels
+(open-to-close and close-to-close returns, overnight gap, high--low range, close position in the range, log turnover
+change, net buying of the four investor groups divided by volume, change in foreign holding), the equal-weighted
+open-to-close return, close-to-close return and gap of the 100 stocks, and a presence flag for missing days. Each day
+also has 22 date-level features, which include summaries of recent market returns, the TAIEX, KOSPI and TX open interest
+lagged one day, the overnight US returns, the VIX level and change, and the TX night-session return and range. An
+8-dimensional embedding of the stock ID lets the shared model adjust to each stock. All scalers are fitted on training
+days only, so no statistic of the ES or evaluation period leaks into the inputs.
+
+\textbf{Architecture.} A temporal model suits the inputs because the useful signal lies in patterns over the recent
+past, such as short-term reversal, momentum and shifts in volatility or investor flows, whose relevant horizon is not
+known in advance. Instead of hand-crafting lagged features at fixed horizons, the encoder learns them from the raw
+40-day sequence. We use a temporal convolutional network \cite{vandenoord2016wavenet, bai2018tcn} rather than a
+recurrent one because it processes all time steps in parallel and has an explicit, fixed receptive field. The encoder
+has 4 residual blocks. Each block applies a causal 1-D convolution with kernel 3, 32 channels and dilation 1, 2, 4 or 8,
+followed by GELU and dropout 0.2. Causal padding makes every output depend only on earlier days, and the dilations reach
+a receptive field of 31 days with few parameters. All stocks share the same weights, so the model learns from 100 stocks
+at once instead of fitting each stock to its own short history. The state \(h_i\) of stock \(i\) joins the last time
+step and the time average of the encoder output (64 dimensions). The market head maps the day-average of \(h_i\) and the
+date-level features to one value \(m_T\). The stock head maps \(h_i\), the date-level features and the embedding to
+\(s_i\), which is demeaned across the day's stocks so that it carries no market direction. Each head is LayerNorm,
+dropout, Linear(64), GELU, dropout and Linear(1), and the output is \(f_i = m_T + s_i\).
+
+\textbf{Training.} Instead of a classification loss, the model maximizes a smooth version of the competition score
+\cite{lim2019momentum}:
+\[\mathcal{L} = -\frac{1}{N} \sum_{(i,T)} \tanh(f_{i,T}) \, \frac{r_{i,T}}{\sigma_r},\]
+
+where \(\sigma_r\) is the standard deviation of \(r\) on the training days. Cross-entropy would weight every sample
+equally, whereas this loss weights each sample by the size of its move, as the score does, and \(\tanh\) replaces the
+non-differentiable sign. The model is implemented in PyTorch \cite{paszke2019pytorch} and trained with AdamW
+\cite{loshchilov2019adamw} (learning rate \(10^{-3}\), weight decay \(10^{-4}\), batch size 4096) for at most 40 epochs,
+stopping when the ES score has not improved for 6 epochs. Training uses all 100 stocks, while the ES score uses only the
+50 scored ones. Weight decay, dropout and early stopping keep the model from fitting noise, and averaging the outputs of
+10 random seeds (0--9) reduces the variance that comes from initialization.
+
+\textbf{Market weight \(\lambda\).} To control the market bet, we shrink the market component before taking the sign.
+With \(\bar{m}_T\) the mean of \(f_{i,T}\) over the 50 scored stocks, the prediction is
+\[\hat{y}_{i,T} = \mathbf{1}\big[\lambda \bar{m}_T + (f_{i,T} - \bar{m}_T) > 0\big], \qquad 0 \le \lambda \le 1.\]
+
+\(\lambda = 1\) is the raw model, and \(\lambda = 0\) keeps only stock selection, so about half the stocks are predicted
+up each day. We report \(\lambda \in \{1, 0.5, 0.25, 0\}\). The Phase 2 submissions use \(\lambda = 0.25\).
+
+\textbf{Results.} The table below uses 10 seeds. Each cell gives the mean daily score ± standard error, then accuracy,
+and the Phase 2 column gives the sum of the 29 daily scores instead. Accuracy is the share of (date, stock) pairs whose
+direction is predicted correctly.
+
+\begin{center}
+  \footnotesize
+  \begin{tabular}{|l|l|l|l|l|}
+    \hline
+    $\boldsymbol{\lambda}$ & \textbf{Validation, 18 folds (1065 days)} & \textbf{Folds $>$ 0} & \textbf{Phase 1 (84 days)} & \textbf{Phase 2 (29 days), sum} \\ \hline
+    1 & $+0.00118 \pm 0.00018$, 52.2\% & 17/18 & $+0.00062 \pm 0.00120$, 51.3\% & $-0.0244$, 47.5\% \\ \hline
+    0.5 & $+0.00121 \pm 0.00016$, 52.5\% & 18/18 & $+0.00078 \pm 0.00108$, 51.9\% & $+0.0033$, 48.3\% \\ \hline
+    0.25 & $+0.00113 \pm 0.00015$, 52.4\% & 18/18 & $+0.00077 \pm 0.00100$, 52.1\% & $+0.0801$, 50.2\% \\ \hline
+    0 & $+0.00089 \pm 0.00013$, 52.1\% & 18/18 & $+0.00168 \pm 0.00082$, 53.0\% & $+0.0806$, 50.8\% \\ \hline
+  \end{tabular}
+\end{center}
+
+The market call adds a small average gain but most of the risk. On validation, every \(\lambda\) from 0.25 to 1 is
+within one standard error of the others, and the market-timing part adds about +0.0003 per day (\(\lambda = 1\) vs.~0).
+Lowering \(\lambda\) from 1 to 0 reduces the standard error from 0.00018 to 0.00013, as expected when a bet that does
+not diversify is removed. In Phase 1 and Phase 2 the market-timing part lowers the score, with \(\lambda = 0\) scoring
+highest and \(\lambda = 1\) lowest. Validation accuracy is 52.1--52.5\% for every \(\lambda\), and in Phase 2
+\(\lambda = 0.25\) scores +0.0801 with only 50.2\% accuracy, because the score weights each call by the size of the
+move.
+
+\subsection{(Approach 2)}
+
+Stock returns reflect both overall market movements and individual stock strength. We separate these components using
+Model A for cross-sectional stock ranking and Model B for market forecasting, followed by Model C, which learns the
+number of stocks predicted to rise.
+
+\textbf{Inputs.} Model A uses 33 features covering historical returns, volatility, technical indicators, trading volume,
+institutional flows, and intraday/overnight statistics. Features are lagged and converted into daily percentile ranks
+across the 100-stock universe, with missing ranks replaced by 0.5. Model B uses 20 market-level features selected from
+64 candidates through correlation and temporal stability analysis. Model C uses the mean, standard deviation,
+directional agreement, and mean-to-standard-deviation ratio of Model B's forecasts.
+
+\textbf{Architecture.} Model A combines Ridge regression \cite{hoerl1970ridge} and CatBoost
+\cite{prokhorenkova2018catboost} to predict the cross-sectional rank of intraday returns. Their standardized predictions
+are equally weighted:
+\[
+  s_{i,t}=\frac{1}{2}z_{i,t}^{\mathrm{Ridge}}+\frac{1}{2}z_{i,t}^{\mathrm{CatBoost}}.
+\]
+
+Model B employs an ensemble of five MLPs to predict the average intraday market return:
+\[
+  \hat m_t=\frac{1}{5}\sum_{j=1}^{5}f_j(\mathbf{x}_t).
+\]
+
+Model C uses a lightweight CatBoost classifier to predict the number of stocks classified as rising.
+
+\begin{center}
+  \small
+  \begin{tabular}{|l|l|}
+    \hline
+    \textbf{Model} & \textbf{Hyperparameters} \\ \hline
+    A --- Ridge & $\alpha=3000$ \\ \hline
+    A --- CatBoost & Depth = 4, trees = 300, LR = 0.03, L2 = 30 \\ \hline
+    B --- MLP Ensemble & Five 20--8--1 networks, 60 epochs, LR = 0.002, L2 = 10, batch size = 64 \\ \hline
+    C --- CatBoost Classifier & Depth = 2, trees = 100, LR = 0.03, L2 = 30 \\ \hline
+  \end{tabular}
+\end{center}
+
+\textbf{Training.} All models follow the common time-ordered evaluation protocol in Section 2. Phase 1 uses frozen
+models, while Phase 2 uses daily refitting within the prescribed training windows. Model C is trained exclusively on
+historical out-of-fold predictions from unchanged base models. Configurations are selected through nested chronological
+validation. Training Model C takes approximately 0.15 seconds per split.
+
+\textbf{Adaptive Allocation.} Our original approach determines the number of rising stocks by maximizing the expected
+competition score. However, this method relies on historical ranking performance and is sensitive to market prediction
+errors.
+
+Instead, we introduce Model C, a CatBoost classifier that learns to determine the long--short allocation across five
+discrete levels:
+\[
+  K_t^*=f_C(\mathbf{u}_t)\in\{5,15,25,35,45\},
+\]
+
+where \(\mathbf{u}_t\) contains the forecast statistics of Model B's five MLPs, capturing both market direction and
+prediction uncertainty. Rather than predicting the exact number of rising stocks, Model C selects an allocation intended
+to maximize the competition score. Finally, the top \(K_t^*\) stocks ranked by Model A are classified as rising, and the
+remaining stocks as falling.
+
+\textbf{Results.}
+
+\begin{center}
+  \footnotesize
+  \begin{tabular}{|l|l|l|l|l|}
+    \hline
+    \textbf{Configuration} & \textbf{Validation (1065 days)} & \textbf{Folds $>$ 0} & \textbf{Phase 1 (84 days)} & \textbf{Phase 2 (29 days), sum} \\ \hline
+    A, K=25 & $0.00102 \pm 0.00013$ (52.3\%) & 18/18 & {\boldmath\textbf{$0.00200 \pm 0.00079$ (53.5\%)}} & 0.0436 (49.9\%) \\ \hline
+    A + Stress Gate & $0.00093 \pm 0.00017$ (52.7\%) & 18/18 & $0.00149 \pm 0.00086$ (52.3\%) & \textbf{0.1192 (55.2\%)} \\ \hline
+    A + MLP B & {\boldmath\textbf{$0.00130 \pm 0.00016$ (52.2\%)}} & 18/18 & $0.00144 \pm 0.00077$ (52.4\%) & 0.0322 (49.0\%) \\ \hline
+    \textbf{A + B + C3} & $0.00100 \pm 0.00013$ (51.9\%) & 18/18 & $0.00164 \pm 0.00100$ (54.2\%) & 0.0659 (51.8\%) \\ \hline
+  \end{tabular}
+\end{center}
+
+\emph{Validation and Phase 1 report mean daily scores ± standard errors, while Phase 2 reports cumulative scores.
+Accuracy is shown in parentheses. Model C uses nested validation, whereas the MLP B configuration was selected on
+overlapping validation folds.}
+
+\textbf{Discussion.} Learned allocation achieves a Phase 2 cumulative score of 0.0659, improving upon the original
+analytical allocation (0.0322) by 104.7\% and fixed K=25 (0.0436) by 51.1\%. However, it underperforms both methods
+during validation, and its Phase 2 improvement over fixed K=25 is not statistically significant. The always-short
+baseline achieves 0.1874 in Phase 2, highlighting strong market-regime dependence.
+
+We explored 57 allocation configurations, including regression, ordinal classification, nonlinear models, and
+score-trained policies, as well as larger feature sets and temporal neural networks in earlier experiments. Increased
+model complexity did not consistently improve generalization, potentially due to limited effective sample size, weak
+market signals, overfitting, and distribution shifts.
+
+Overall, the three-model architecture provides a systematic framework for separating stock ranking, market forecasting,
+and allocation learning. Although learned allocation demonstrates potential in Phase 2, fixed K=25 remains a competitive
+alternative with more consistent performance across evaluation periods.
+
+\subsection{Volatility-aware stacking ensemble}
+
+A stock can outperform the market and still close below its opening price. We therefore split the prediction into two
+decisions. We combine seven forecasts to rank the 50 stocks by expected relative return. Recent volatility and losses
+then determine how many stocks we predict up.
+
+\textbf{Inputs.} For day \(T\), we use data available through the close of \(T - 1\) to construct 39 features covering
+returns, volatility, trading activity, technical indicators and institutional flows. We rank each feature across stocks
+on the same day and subtract 0.5 from its percentile rank. We estimate clipping thresholds, medians for missing values
+and standardization parameters on the training window only.
+
+\textbf{Architecture.} The first stage consists of four Ridge regressions \cite{hoerl1970ridge}, a gradient-boosted tree
+model, a weighted logistic regression and a neural network. One Ridge model uses the baseline features. The other three
+add recency weights, polynomial features or stock indicators, respectively. Let \(m_{T}\) be the mean open-to-close
+return of the 50 stocks on day \(T\). The regressors learn \(r_{i,T} - m_{T}\), while the classifier gives larger moves
+more weight because they contribute more to the competition score.
+
+\textbf{Training.} We refit the seven base models at the start of each month. A second-stage Ridge regression
+(\(\alpha = 1000\)) learns how to combine their forecasts from the previous 252 trading days of out-of-sample
+predictions \cite{wolpert1992stacked}. We center each model's forecasts across the 50 stocks each day and standardize
+them using the training window. Adding the historical mean of \(m_{T}\) to the combined relative forecast gives the
+final score \(f_{i,T}\). This shifts the cutoff for a positive score without changing the ranking.
+
+\textbf{The 45/5 rule.} Let \(\sigma_{T}\) be the sample standard deviation of \(m\) over the previous 20 trading days.
+We measure selling pressure over the previous 10 trading days in units of volatility.
+\[
+  P_T = -\frac{\sum_{k=1}^{10} m_{T-k}}{\sigma_T}.
+\]
+
+Below \(1.5\%\) volatility, the sign of each score determines our prediction. At or above that threshold, we expect a
+rebound \cite{daniel2016momentum} only when the sum of the past 10 daily returns is at or below \(- \sigma_{T}\), which
+gives \(P_{T} \geq 1\). We break score ties by ascending stock ID.
+
+\begin{center}
+  \small
+  \begin{tabular}{|l|l|r|}
+    \hline
+    \textbf{Market condition} & \textbf{Stocks predicted up} & \textbf{Up / Down} \\ \hline
+    $\sigma_T < 1.5\%$ & All stocks with $f_{i,T} > 0$ & Variable \\ \hline
+    $\sigma_T \ge 1.5\%$, $P_T < 1$ & Top 5 by score & 5 / 45 \\ \hline
+    $\sigma_T \ge 1.5\%$, $P_T \ge 1$ & Top 45 by score & 45 / 5 \\ \hline
+  \end{tabular}
+\end{center}
+
+With \(K\) stocks predicted up, the market component of the daily score is \((2K/50 - 1)m_{T}\). Crossing the rebound
+threshold changes this term from \(- 0.8m_{T}\) to \(+ 0.8m_{T}\). The middle 40 stocks switch from down to up, while
+the top and bottom five keep their predictions.
+
+\textbf{Results.} We refit the models monthly in both phases using the updated data.csv. Section 2.2 uses a frozen model
+in Phase 1 and daily retraining in Phase 2. Accuracy counts flat returns as down, consistent with label\_y. The final
+score is the daily mean in Phase 1 and the sum of daily scores in Phase 2.
+
+\begin{center}
+  \small
+  \begin{tabular}{|l|r|r|}
+    \hline
+    \textbf{Metric} & \textbf{Phase 1} & \textbf{Phase 2} \\ \hline
+    Trading days & 84 & 29 \\ \hline
+    Total predictions & 4,200 & 1,450 \\ \hline
+    Actual up / down / flat & 1,981 / 2,025 / 194 & 554 / 817 / 79 \\ \hline
+    Predicted up / down & 2,148 / 2,052 & 505 / 945 \\ \hline
+    \textbf{Accuracy (label\_y)} & \textbf{55.12\%} & \textbf{58.55\%} \\ \hline
+    Average daily score & $+24.28$ bp & $+80.89$ bp \\ \hline
+    Daily standard deviation & 64.00 bp & 143.31 bp \\ \hline
+    \textbf{Final backtest score} & {\boldmath\textbf{$+24.28$ bp}} & {\boldmath\textbf{$+2{,}345.87$ bp}} \\ \hline
+  \end{tabular}
+\end{center}
+
+Accuracy rose by 3.43 percentage points in Phase 2. The mean daily score more than tripled, while the daily standard
+deviation more than doubled. We chose the 45/5 rule after reviewing the first 20 days of Phase 2, so we treat the full
+Phase 2 result as exploratory.
+
+\subsection{LSTM on raw daily sequences}
+\label{sec:lstm}
+
+This approach gives a recurrent network the last 40 trading days of each stock and lets it learn the temporal pattern
+itself. The overnight information that is public before the open is added after the recurrent encoder. Unlike the two-head
+model in Section 3.1, the network has a single output, so market timing and stock selection are learned together.
+
+\textbf{Inputs.} For each stock $i$ the model reads a 40-day window ($T-40, \dots, T-1$) of 17 channels. Fourteen describe
+the stock: open-to-close and close-to-close returns, overnight gap, high--low range divided by the close, log of volume over
+its 20-day mean, net buying of foreign investors, trusts and dealers divided by volume, change in foreign holding, RSI,
+MACD and ATR divided by the close, position in the Bollinger band, and close relative to its moving average. The other three
+are the average open-to-close and close-to-close returns of the 100 stocks and the stock's open-to-close return minus that
+average. Each day also has a vector $\mathbf{g}_T$ of 10 date-level features: the overnight returns of the S\&P 500, Nasdaq,
+SOX and TSMC ADR, the VIX level and change, the TX night-session return, and, lagged one day, the TAIEX and KOSPI returns
+and the change in TX open interest. Blank TAIEX, KOSPI and open-interest values take the last known level before the lag is
+applied. A 4-dimensional embedding $\mathbf{e}_i$ of the stock ID lets the shared model adjust to each stock. All features
+are standardized with training-period statistics only and clipped to $[-5, 5]$, and missing values are then set to 0, the
+training mean. The first 40 days of 2020 serve only as input history.
+
+\textbf{Architecture.} We use an LSTM \cite{hochreiter1997lstm}, which has been applied to daily stock direction before
+\cite{fischer2018lstm}. Its gates decide how much of each past day to keep, so no fixed lags have to be chosen. All stocks
+share the same weights, so the model learns from 100 stocks at once. The last hidden state $\mathbf{h}_{i,T}$ is joined with
+the date-level features and the embedding, and an MLP maps them to one logit:
+\[
+  z_{i,T} = \mathrm{MLP}\big([\mathbf{h}_{i,T};\, \mathbf{g}_T;\, \mathbf{e}_i]\big).
+\]
+The model has 16,913 parameters. The settings below are identical for all 48 splits (18 validation folds, Phase 1 and 29
+Phase 2 days).
+
+\begin{center}
+  \small
+  \renewcommand{\arraystretch}{1.2}
+  \begin{tabular}{|l|l|}
+    \hline
+    \textbf{Component} & \textbf{Hyperparameters} \\ \hline
+    LSTM encoder & 2 layers, 32 units, dropout 0.2, 40-day window \\ \hline
+    MLP head & 46--32--1, ReLU, dropout 0.2 \\ \hline
+    Optimizer & AdamW, learning rate $10^{-3}$, weight decay $10^{-3}$, batch size 1024 \\ \hline
+    Stopping & 20 epochs, best ES epoch kept \\ \hline
+    Ensemble & 5 random seeds (0--4), logits averaged \\ \hline
+  \end{tabular}
+\end{center}
+
+\textbf{Training.} The competition score weights each call by the size of the move, so we weight the cross-entropy in the
+same way:
+\[
+  \mathcal{L} = \frac{1}{N} \sum_{(i,T)} |\tilde{r}_{i,T}| \, \mathrm{BCE}\big(z_{i,T},\, y_{i,T}\big), \qquad
+  \tilde{r}_{i,T} = \mathrm{clip}(r_{i,T}, -0.05, 0.05).
+\]
+Clipping keeps a few extreme moves from dominating the loss. The model is implemented in PyTorch 2.15 (Python 3.12) \cite{paszke2019pytorch} and
+trained with AdamW \cite{loshchilov2019adamw}. After each epoch we measure the competition score on the ES window, and we
+keep the weights of the best epoch. Both training and the ES score use all 100 stocks, while evaluation uses only the 50
+scored ones. We average the logits of the 5 seeds and predict $\hat{y}_{i,T} = \mathbf{1}[\bar{z}_{i,T} > 0]$. Training all 5
+seeds takes about 24 seconds per split on one RTX 5070 Ti. The encoder (LSTM or TCN) and the loss (weighted cross-entropy or
+$-\tanh(z)\,r$) were chosen in an earlier backtest from 2023 to mid-November 2026 and were not re-tuned on the shared splits.
+That backtest overlaps our evaluation periods, so the scores below may be slightly optimistic.
+
+\textbf{Results.} Each cell gives the mean daily score $\pm$ standard error, then accuracy, and the Phase 2 column gives the
+sum of the 29 daily scores instead. ``Always down'' predicts 0 for every stock and serves as a baseline.
+
+\begin{center}
+  \footnotesize
+  \renewcommand{\arraystretch}{1.2}
+  \setlength{\tabcolsep}{3pt}
+  \begin{tabular}{|l|l|l|l|l|}
+    \hline
+    \textbf{Configuration} & \textbf{Validation (1065 days)} & \textbf{Folds $>$ 0} & \textbf{Phase 1 (84 days)} &
+      \textbf{Phase 2 (29 days), sum} \\ \hline
+    LSTM & $+0.00110 \pm 0.00018$, 52.1\% & 18/18 & $+0.00030 \pm 0.00094$, 48.3\% & $+0.0525$, 49.2\% \\ \hline
+    Always down & $+0.00039 \pm 0.00022$, 55.1\% & 12/18 & $-0.00020 \pm 0.00126$, 52.8\% & $+0.1874$, 61.8\% \\ \hline
+  \end{tabular}
+\end{center}
+
+On validation the LSTM is positive in all 18 folds. It beats the baseline in 15 of them, by $0.00071 \pm 0.00028$ per day on
+average. Its Phase 1 and Phase 2 scores are positive but within one standard error of zero, and in Phase 2 the baseline
+scored higher. The baseline has the higher accuracy in all three periods, yet the LSTM scores higher in two of them, because
+the score weights each call by the size of the move.
+
+\textbf{Discussion.} To see where the score comes from, we split each daily score into a market-timing part, the average
+call times the average return of the day, and a stock-selection part, the remainder. On validation, stock selection
+contributes $+0.00074$ of the $+0.00110$ per day. In Phase 2 it contributes $+0.0509$ of the $+0.0525$, but market timing
+causes most of the daily variation, with a standard deviation of 0.0156 against 0.0057 for stock selection. On 59\% of the
+Phase 2 days at least 90\% of the stocks received the same prediction, compared with 24\% on validation.
+
+\section{Comparison}
+
+% LSTM part only; the comparison of all four approaches still has to be written around it.
+\textbf{LSTM (Section 3.4).} \emph{Accuracy:} on validation the LSTM ($+0.00110$) is level with the raw two-head CNN
+($+0.00118$ at $\lambda = 1$) and lies within the range of the Section 3.2 configurations ($+0.00093$ to $+0.00130$).
+\emph{Stability:} it is positive in all 18 folds and both phases, but its Phase 1 score ($+0.00030$) is the lowest of all
+reported configurations. Its Phase 2 sum ($+0.0525$) is above the raw CNN ($-0.0244$) and below the CNN with
+$\lambda = 0.25$ ($+0.0801$). Its market-wide calls make the daily scores volatile, and the best epoch varies between seeds
+from 1 to 20, which makes averaging over seeds advisable. \emph{Efficiency and scalability:} the model needs little feature
+engineering and trains in about 24 seconds per split for all 5 seeds. Its weights are shared across stocks, so a new stock
+adds only a 4-dimensional embedding. \emph{Interpretability:} this is its weak point, because the reasons behind a
+prediction are hard to read from the hidden state.
+
+\section{Recommendation}
+
+\section{Workload}
+
+All four members contributed equally. Each member developed and evaluated one of the approaches in Section 3, and all
+members took part in discussing the shared data pipeline and evaluation protocol and in writing this report.
+
+\begin{center}
+  \small
+  \begin{tabular}{|l|l|l|}
+    \hline
+    \textbf{Member} & \textbf{Student ID} & \textbf{Share} \\ \hline
+    吳啓維 & r15943078 & 25\% \\ \hline
+    吳弘翔 & r14943142 & 25\% \\ \hline
+    蔡哲維 & f13945039 & 25\% \\ \hline
+    許呈孺 & b11605076 & 25\% \\ \hline
+  \end{tabular}
+\end{center}
+
+\stepcounter{section}
+\renewcommand{\refname}{\thesection\quad References}
+\small
+\bibliographystyle{unsrt}
+\bibliography{report}
+
+\end{document}
